@@ -10,6 +10,9 @@ command -v ffprobe >/dev/null || { echo "ffprobe not found — it ships with ffm
 QP="${QP:-16}"
 FPS="${FPS:-25}"
 START="${START:-0}"   # seconds cut from the start of the first input: the page load before the first caption
+# Phones show a landscape video ~390pt wide on a 3x screen: below 1080 px on the short side the
+# player upscales and text goes soft. 0 disables the floor.
+MIN_SHORT="${MIN_SHORT:-1080}"
 X264P="aq-mode=0:scenecut=0:keyint=600:no-mbtree=1"
 
 [ "$#" -ge 2 ] || { echo "usage: [START=<s>] to-mp4.sh out.mp4 in1.webm [in2.webm ...]" >&2; exit 2; }
@@ -31,11 +34,20 @@ case "${W}x${H}" in ''|*x|x*|*[!0-9x]*) echo "could not read dimensions from $1 
 # that never mentions the canvas. Sourcing the size makes odd reachable — a MacBook Air records
 # 1512x945 — so round down; losing one row beats losing the encode.
 W=$((W - W % 2)); H=$((H - H % 2))
+short=$(( W < H ? W : H ))
+if [ "$MIN_SHORT" -gt 0 ] && [ "$short" -lt "$MIN_SHORT" ]; then
+  W=$(( (W * MIN_SHORT + short - 1) / short )); H=$(( (H * MIN_SHORT + short - 1) / short ))
+  W=$((W + W % 2)); H=$((H + H % 2))
+  echo "source short side ${short}px < ${MIN_SHORT}: upscaling (lanczos). Record at SCALE=2 instead for real detail." >&2
+fi
+if [ "$QP" = 0 ]; then
+  echo "QP=0 encodes lossless High 4:4:4 Predictive, which iPhones and most Android players refuse. Ship QP>=1." >&2
+fi
 echo "canvas ${W}x${H} (qp=${QP}, fps=${FPS})" >&2
 
 # setparams tags bt709 (primaries/trc/matrix) so QuickTime renders correctly — it shows a faint
 # pulse on untagged H.264 that other players (Signal/web/Chrome) don't. Tag only, no conversion.
-NORM="fps=${FPS},scale=${W}:${H}:force_original_aspect_ratio=decrease,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2,setsar=1,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709"
+NORM="fps=${FPS},scale=${W}:${H}:force_original_aspect_ratio=decrease:flags=lanczos,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2,setsar=1,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709"
 
 if [ "$#" -eq 1 ]; then
   ffmpeg -y -ss "$START" -i "$1" -vf "$NORM" \

@@ -1,6 +1,6 @@
 ---
 name: demo-video
-description: Produce a polished, flicker-free demo video (or GIF) of a running web app by driving it with headless Playwright, injecting an on-screen caption bar, recording 1440x900 webm, transcoding to mp4, and frame-verifying. Use when the user wants to record an app demo, screencast, product walkthrough, or feature showcase of a live local/staging web app, or convert a screen recording to a shareable mp4/GIF. Also records a Tauri desktop app's native window (macOS or Linux; a WKWebView/WebKitGTK window that Playwright cannot drive) through an embedded WebDriver server and an ffmpeg screen capture, and puts a music bed from the project's own song under a finished demo mp4. Use for those too, for example "record the desktop app", "show the Tauri app" or "add music to the demo". Pulls project specifics (login, dev-data seeding, ports, demo launch env, song) from agent memory/notes or the user at use-time.
+description: Produce a polished, flicker-free demo video (or GIF) of a running web app by driving it with headless Playwright, injecting an on-screen caption bar, recording a 2x (Retina) webm, transcoding to a phone-crisp mp4, and frame-verifying. Use when the user wants to record an app demo, screencast, product walkthrough, or feature showcase of a live local/staging web app, or convert a screen recording to a shareable mp4/GIF. Also records a Tauri desktop app's native window (macOS or Linux; a WKWebView/WebKitGTK window that Playwright cannot drive) through an embedded WebDriver server and an ffmpeg screen capture, and puts a music bed from the project's own song under a finished demo mp4. Use for those too, for example "record the desktop app", "show the Tauri app" or "add music to the demo". Pulls project specifics (login, dev-data seeding, ports, demo launch env, song) from agent memory/notes or the user at use-time.
 ---
 
 # demo-video — record a running web app
@@ -12,6 +12,15 @@ Agent- and environment-agnostic: it shells out to bundled scripts (no Claude-onl
 **A Tauri desktop app?** Its native window has a DOM, but Playwright cannot attach to it. Follow [TAURI.md](TAURI.md): the app is launched with an embedded WebDriver server, driven with WebdriverIO, and its window region is captured with ffmpeg. Transcode, verify and deliver are the steps below.
 
 **Not a web app?** Compose Multiplatform / Flutter / Unity / native apps render to a canvas with no DOM — Playwright can't drive them. Drive with the platform's UI-test runner (Maestro / XCUITest) + `simctl recordVideo` (iOS) or `adb screenrecord` (Android), and point the Playwright harness only at the genuinely-web parts (a Mailpit inbox, a confirm page) as separate segments to composite. See "Native / canvas apps" in [REFERENCE.md](REFERENCE.md).
+
+## Phone-crisp output (most demos are watched on a phone)
+
+A landscape video on a phone is ~390pt wide, so what counts is text size *relative to the frame*, then pixel density, then what the messenger does to the file.
+
+- **Narrow viewport, 2x render.** The harness defaults to a 1024×640 CSS viewport at `SCALE=2` → a 2048×1280 webm. Keep `WIDTH` ≤ ~1280: at 1440 CSS px, 13px UI text is ~3pt on a phone and no bitrate saves it. Never record at `SCALE=1` for a shared video.
+- **Output short side ≥ 1080 px.** `to-mp4.sh` upscales anything smaller (lanczos, `MIN_SHORT=1080`) rather than ship it, but an upscale adds no detail: get the pixels from `SCALE=2`.
+- **Check legibility at phone size in step 6:** downscale a frame to 390 px wide (`ffmpeg -i f.png -vf scale=390:-1 small.png`) and Read it. If the body text is unreadable there, shrink the viewport or zoom into the area that matters.
+- **Delivery recompresses.** Signal and WhatsApp re-encode videos sent inline (Signal at standard quality ships ~720p at well under 1 Mbps: small UI text turns to mush). Send the mp4 as a file/document, turn on high media quality, or share a link (Drive, a PR, a release asset). Tell the user this when you hand it over.
 
 ## The one trap that matters: `-qp`, not `-crf`
 
@@ -48,7 +57,7 @@ Hit areas, spacing, z-order, focus rings: before and after are the same screensh
    STEPS=./my-demo.mjs BASE_URL=http://localhost:3001 VIDEO_DIR=/tmp/sc-seg1 \
      node "$SKILL_DIR/scripts/record-harness.mjs"
    ```
-   It records 1440×900 webm and prints `VIDEO_FILES=[…]`. For multi-segment demos (e.g. one beat needs a temporary code flip), set a different `VIDEO_DIR` per segment and pass `SEGMENT=2`. On a sandboxed/cloud box add `CHROMIUM_NO_SANDBOX=1`. The harness prints nothing until the take ends, and each failing section waits the full `TIMEOUT` (20 s) first: a take with several bad selectors runs minutes longer than the storyboard. Read all its output (do not pipe it through `tail`), and use a lower `TIMEOUT=` for probes.
+   It records a 1024×640 CSS viewport at 2x (a 2048×1280 webm; `WIDTH`/`HEIGHT`/`SCALE` override) and prints `VIDEO_FILES=[…]`. Leave the viewport to the harness: `page.setViewportSize()` in steps drops the 2x render. For multi-segment demos (e.g. one beat needs a temporary code flip), set a different `VIDEO_DIR` per segment and pass `SEGMENT=2`. On a sandboxed/cloud box add `CHROMIUM_NO_SANDBOX=1`. The harness prints nothing until the take ends, and each failing section waits the full `TIMEOUT` (20 s) first: a take with several bad selectors runs minutes longer than the storyboard. Read all its output (do not pipe it through `tail`), and use a lower `TIMEOUT=` for probes.
 
 5. **Transcode (flicker-free)** — single take or concat several:
    ```bash
@@ -62,7 +71,7 @@ Hit areas, spacing, z-order, focus rings: before and after are the same screensh
    ```bash
    scripts/verify-frames.sh out.mp4 /tmp/sc-frames 12
    ```
-   Then Read the PNGs. Don't ship without eyeballing frames.
+   Then Read the PNGs, plus one downscaled to 390 px wide (phone check, see "Phone-crisp output"). Don't ship without eyeballing frames.
 
 7. **Deliver** — move the mp4 to where the user expects it (usually the project root), then reveal it in their file manager so it's one click away:
    ```bash

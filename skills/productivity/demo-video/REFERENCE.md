@@ -14,7 +14,7 @@ ffmpeg -i in.webm -c:v libx264 -preset slow -qp 16 \
   -pix_fmt yuv420p -movflags +faststart -an out.mp4
 ```
 
-- `QP=16` ≈ visually lossless for UI. `QP=0` = true lossless, the guaranteed-clean fallback if any pulsing remains.
+- `QP=16` ≈ visually lossless for UI. `QP=0` = true lossless, but x264 then writes the High 4:4:4 Predictive profile, which iPhones and most Android players refuse: use it to diagnose, ship `QP=1`–`10` instead.
 - `-crf` = constant *quality*, varying QP → the QP variation is what pulses flat regions. `-qp` = constant QP → flat areas stable frame-to-frame.
 - mp4/H.264 is the safe cross-platform share format; **webm has no native iOS support** (won't play inline in Signal/iMessage on iPhone).
 
@@ -51,16 +51,18 @@ Near-zero = stable; periodic spikes = flicker. Run on the webm and the mp4 to lo
 
 ```bash
 ffmpeg -i a.webm -i b.webm -filter_complex \
- "[0:v]fps=25,scale=1440:900:force_original_aspect_ratio=decrease,pad=1440:900:(ow-iw)/2:(oh-ih)/2,setsar=1[v0];\
-  [1:v]fps=25,scale=1440:900:force_original_aspect_ratio=decrease,pad=1440:900:(ow-iw)/2:(oh-ih)/2,setsar=1[v1];\
+ "[0:v]fps=25,scale=2048:1280:force_original_aspect_ratio=decrease:flags=lanczos,pad=2048:1280:(ow-iw)/2:(oh-ih)/2,setsar=1[v0];\
+  [1:v]fps=25,scale=2048:1280:force_original_aspect_ratio=decrease:flags=lanczos,pad=2048:1280:(ow-iw)/2:(oh-ih)/2,setsar=1[v1];\
   [v0][v1]concat=n=2:v=1[v]" -map "[v]" \
  -c:v libx264 -preset slow -qp 16 -x264-params "aq-mode=0:scenecut=0:keyint=600:no-mbtree=1" \
  -pix_fmt yuv420p -movflags +faststart -an out.mp4
 ```
 
-Normalizing fps/scale/sar before concat avoids judder when segments differ. Env overrides on the script: `QP=`, `FPS=`, `W=`, `H=`.
+Normalizing fps/scale/sar before concat avoids judder when segments differ. Env overrides on the script: `QP=`, `FPS=`, `W=`, `H=`, `MIN_SHORT=`.
 
-**`W`/`H` default to the first input's own dimensions**, so a take recorded at anything other than 1440x900 keeps its canvas instead of being silently pillarboxed into one (that wastes exactly the pixels a smaller viewport was chosen to gain — and a smaller viewport is the main lever on legibility *and* file size). Pass `W=`/`H=` only to pad onto a different canvas on purpose, e.g. a portrait take onto a brand background. Mixed-size inputs are all normalized onto the **first** input's canvas, so record the segments of one video at one size.
+**Minimum output size.** If the canvas's short side is under `MIN_SHORT` (default 1080) the script scales the whole canvas up with lanczos and says so: a phone shows anything smaller upscaled and soft. `MIN_SHORT=0` turns the floor off (a small inline clip for a PR). The real fix for a small source is recording at `SCALE=2`.
+
+**`W`/`H` default to the first input's own dimensions**, so a take recorded at any size keeps its canvas instead of being silently pillarboxed into one (that wastes exactly the pixels a smaller viewport was chosen to gain — and a smaller viewport is the main lever on legibility *and* file size). Pass `W=`/`H=` only to pad onto a different canvas on purpose, e.g. a portrait take onto a brand background. Mixed-size inputs are all normalized onto the **first** input's canvas, so record the segments of one video at one size.
 
 ## GIF recipe & tradeoffs
 
@@ -82,7 +84,7 @@ GIF only for short (≤10–15s) clips / autoplay-inline contexts. It sidesteps 
 
 `scripts/record-harness.mjs` is the engine; you rarely edit it. It:
 - launches headless chromium with `slowMo` (spaces clicks so the video reads),
-- records webm at the viewport size via `recordVideo` (1440×900 default),
+- records webm via `recordVideo` at the viewport size × `SCALE` (1024×640 CSS at 2x → 2048×1280 by default). Chromium's screencast ignores an emulated `deviceScaleFactor` (a 2x context records 1x frames padded grey into the larger canvas), so the harness sets the scale on the browser (`--force-device-scale-factor`, `--window-size`, `viewport: null`) and warns if the page did not come up at the requested size,
 - imports your steps module from `STEPS=` and runs it with `{ page, caption, section, sleep, env, BASE, click, type, scrollTo, moveTo, pan }`,
 - renders a **visible pointer** (Chromium draws none) that tracks the real mouse, plus a click-ring pulse — injected on every `load`,
 - `context.close()` in `finally` to **flush the video** (skip this and the webm is empty/0-byte),
@@ -97,7 +99,7 @@ Use these instead of raw `locator.click()` so the take reads as a person, not a 
 
 `target` is a CSS string or a Locator. The biggest "natural" lever isn't the cursor though — it's **pacing for causality**: caption the cause → act → pause → `scrollTo` the consequence into frame → hold ≥2s (≥3s for a hero change) so the viewer registers what changed and why.
 
-Env: `BASE_URL`, `VIDEO_DIR`, `STEPS` (required), `SEGMENT` (free-form, read in steps via `env.SEGMENT`), `WIDTH`, `HEIGHT`, `SLOWMO`, `HEADLESS=0` to watch, `TIMEOUT`, `STORAGE_STATE` (reuse auth across segments — load if the file exists, steps can save to it to skip re-login), `INJECT_CSS` (CSS re-injected on every load — e.g. flatten flickery modal backdrops), `CHROMIUM_NO_SANDBOX=1` (add `--no-sandbox --disable-dev-shm-usage` for containers/cloud; auto-on as root or when `CI` is set), `CHROMIUM_ARGS` (extra space-separated Chromium flags), `SERVICE_WORKERS=block` (stop the app registering a service worker — set it for any PWA whose network you are mocking; see Troubleshooting).
+Env: `BASE_URL`, `VIDEO_DIR`, `STEPS` (required), `SEGMENT` (free-form, read in steps via `env.SEGMENT`), `WIDTH`, `HEIGHT` (CSS px, default 1024×640), `SCALE` (alias `DPR`, default 2), `SLOWMO`, `HEADLESS=0` to watch, `TIMEOUT`, `STORAGE_STATE` (reuse auth across segments — load if the file exists, steps can save to it to skip re-login), `INJECT_CSS` (CSS re-injected on every load — e.g. flatten flickery modal backdrops), `CHROMIUM_NO_SANDBOX=1` (add `--no-sandbox --disable-dev-shm-usage` for containers/cloud; auto-on as root or when `CI` is set), `CHROMIUM_ARGS` (extra space-separated Chromium flags), `SERVICE_WORKERS=block` (stop the app registering a service worker — set it for any PWA whose network you are mocking; see Troubleshooting).
 
 ### Code editors (Monaco, CodeMirror)
 An in-page code editor is not a form field, so three things differ:
@@ -223,7 +225,7 @@ Composite:
 - **Harness `sleep` no-ops / throws `waitForTimeout is not a function`** → it's `sleep(page, ms)`, not `sleep(ms)`. And steps receive only the harness's own config as `env` — read custom vars from `process.env`, not `env.MY_VAR`.
 - **Showing a PDF in a recording** → headless Chromium *downloads* `file://` PDFs (`page.goto` errors "Download is starting"), it doesn't render them. Rasterize first: `pdftoppm -png -r 150 file.pdf out`, then show the PNG in a small HTML wrapper (`<img>` on a neutral bg) and record that page.
 - **Caption missing after a step** → it was a full navigation; re-call `caption()` after the `goto`.
-- **Flicker remains after `to-mp4.sh`** → rerun with `QP=0` (lossless). The source VP8 has minor inherent flat-area shimmer the transcode can't fully remove; recording at a *smaller* viewport raises quality-per-pixel.
+- **Flicker remains after `to-mp4.sh`** → rerun with `QP=0` (lossless) to confirm, then ship a low nonzero QP (`QP=0` does not play on phones). The source VP8 has minor inherent flat-area shimmer the transcode can't fully remove; recording at a *smaller* viewport raises quality-per-pixel.
 - **Flicker only on modals/dialogs** → first confirm it's visible *outside* QuickTime (see below); if real in the webm, the semi-transparent backdrop is the mid-tone culprit — flatten it with `INJECT_CSS` (see "Flicker the `-qp` fix doesn't cover").
 - **Flicker only in QuickTime** → a player artifact, not in the file. Check the same mp4 in Signal / a browser; if clean there, ship it. `to-mp4.sh` already tags bt709.
 - **Injected CSS never applies** → you used `addInitScript`; switch to `INJECT_CSS` (harness injects per `load` via `page.evaluate`). Also confirm you're not losing it to a `page.goto` reload — navigate in-app instead.
@@ -240,7 +242,9 @@ Composite:
 - **The caption pill is burned across a full-frame card** → it sits above every other injected layer by design; hide it for the card's duration (`annotate.mjs`'s `titleCard()` does).
 - **A beat's boxes are painted off-screen / the frame never moved** → the content scrolls in an inner container, not the window, so a window scroll moves nothing and reports success. `frame()` falls back to `scrollIntoView`; if you scrolled by hand with `window.scrollTo`, scroll the element instead.
 - **A beat's annotations are drifting off their targets** → something scrolled after they were drawn; they are `position:fixed` at client rects. Re-measure after the scroll, or move the scroll before the first `box()`.
-- **File too big to share** → lower viewport (`WIDTH`/`HEIGHT`) at record time, or accept `QP=18`; don't switch to `-crf` to shrink it.
+- **File too big to share** → lower viewport (`WIDTH`/`HEIGHT`) at record time, or accept `QP=18`; don't switch to `-crf` and don't drop to `SCALE=1` to shrink it.
+- **Text is soft / unreadable on a phone** → in order: the viewport is too wide (text is small relative to the frame; keep `WIDTH` ≤ ~1280), the take was 1x (`SCALE=2`), or a messenger recompressed it (Signal/WhatsApp inline video lands at ~720p and well under 1 Mbps: send as a file or a link). `ffprobe` the file the viewer actually received to tell which.
+- **2x take shows the page small in the top-left of a grey frame** → an old harness set `deviceScaleFactor` on the context; Chromium's screencast ignores it. Update the harness. Also don't call `page.setViewportSize()` in steps: it re-emulates the viewport at 1x.
 - **Won't autoplay inline on iPhone** → it's webm; ship the mp4.
 
 ## Project specifics — pull at use-time, don't hardcode
