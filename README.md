@@ -31,6 +31,11 @@ Pick the skills you want and which agents to install them on.
   headless Playwright, then transcoding and frame-verifying the result. Also
   records a Tauri desktop app's native window, and puts a music bed from the
   project's own song under the finished mp4.
+- [desktop-handoff](./skills/productivity/desktop-handoff/SKILL.md): hand the
+  current conversation off to a fresh Claude desktop session, offered as a task
+  card the user starts locally or in the cloud.
+- [t3-handoff](./skills/productivity/t3-handoff/SKILL.md): hand the current
+  conversation off to a fresh agent in a new T3 Code thread.
 
 ## Use as a Claude Code plugin
 
@@ -61,7 +66,9 @@ flock-skills/
     │   ├── spec/                    # SKILL.md + references/ + schemas/ + scripts/ + template/
     │   └── preflight/               # SKILL.md + scripts/
     └── productivity/
-        └── demo-video/              # SKILL.md + REFERENCE.md + TAURI.md + MUSIC.md + scripts/
+        ├── demo-video/              # SKILL.md + REFERENCE.md + TAURI.md + MUSIC.md + scripts/
+        ├── desktop-handoff/         # SKILL.md
+        └── t3-handoff/              # SKILL.md
 ```
 
 Skills are grouped into category buckets. Each published skill is listed above
