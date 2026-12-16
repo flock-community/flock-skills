@@ -39,7 +39,7 @@ The harness backs this up:
 
 7. **Transcode, verify, deliver** — with the shared scripts:
    ```bash
-   "$SKILL_DIR/scripts/to-mp4.sh" demo.mp4 /tmp/take1.mkv           # W=1280 H=860 to downscale a 2× take
+   "$SKILL_DIR/scripts/to-mp4.sh" demo.mp4 /tmp/take1.mkv           # keeps the 2× Retina size
    "$SKILL_DIR/scripts/verify-frames.sh" demo.mp4 /tmp/demo-frames 12   # then Read the PNGs
    "$SKILL_DIR/scripts/reveal.sh" "$PWD/demo.mp4"
    ```
@@ -117,7 +117,8 @@ A debug build is fine: `cargo build --features webdriver`.
 **macOS (avfoundation).**
 - The device is the first `Capture screen N` from `ffmpeg -f avfoundation -list_devices true -i ""`; set `SCREEN=` to
   use another one. The crop is in physical pixels: rect × `devicePixelRatio`, so a 1280×860 window on Retina records
-  2560×1720. Pass `W=1280 H=860` to `to-mp4.sh` for a 1× file, or keep 2× for sharper text.
+  2560×1720. Keep it at 2×: don't pass `W=`/`H=` to downscale, a 1× file is soft on a phone (see "Phone-crisp output" in SKILL.md).
+  A narrower window (`WIDTH=1024 HEIGHT=700`, if the app's minimum size allows) makes the UI text larger relative to the frame.
 - The window must be on the main display and uncovered. The harness raises it by PID through System Events (needs
   Accessibility; it continues with a warning without it) at the start and again before every `caption` and `click`.
   A window that comes in front between two beats is still recorded until the next one. avfoundation has no
@@ -143,6 +144,9 @@ A debug build is fine: `cargo build --features webdriver`.
 - An empty window on some NVIDIA drivers: `WEBKIT_DISABLE_DMABUF_RENDERER=1` in `APP_ENV`. Under Xvfb set it anyway;
   there is no GPU.
 - No permission prompts. Headless CI works: Xvfb + webkit2gtk-4.1 + ffmpeg.
+- The capture is 1× (the harness assumes scale 1 on Linux). `to-mp4.sh` upscales it to a 1080 px short side, which
+  keeps players from shrinking it further but adds no detail: for a video people will watch on a phone, record on a
+  Retina Mac or use a narrower window.
 
 ## Captions and pointer
 

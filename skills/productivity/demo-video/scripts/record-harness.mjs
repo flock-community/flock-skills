@@ -27,8 +27,12 @@ const env = {
   VIDEO_DIR: process.env.VIDEO_DIR || '/tmp/screencast',
   STEPS: process.env.STEPS,
   SEGMENT: process.env.SEGMENT || '1',
-  WIDTH: +(process.env.WIDTH || 1440),
-  HEIGHT: +(process.env.HEIGHT || 900),
+  // CSS px. Narrow enough that body text stays legible when the landscape frame is shrunk to a
+  // phone's width; WIDTH above ~1280 makes 13px UI text unreadable on a phone at any bitrate.
+  WIDTH: +(process.env.WIDTH || 1024),
+  HEIGHT: +(process.env.HEIGHT || 640),
+  // Device pixel ratio. 2 renders text at Retina sharpness; the webm is WIDTH*SCALE x HEIGHT*SCALE.
+  SCALE: +(process.env.SCALE || process.env.DPR || 2),
   SLOWMO: +(process.env.SLOWMO || 300),
   HEADLESS: process.env.HEADLESS !== '0',
   TIMEOUT: +(process.env.TIMEOUT || 20000),
@@ -40,7 +44,10 @@ const env = {
   // the first load has no controller and works, so only the *second* navigation comes up dead.
   SERVICE_WORKERS: process.env.SERVICE_WORKERS || 'allow',
 };
-const VIEW = { width: env.WIDTH, height: env.HEIGHT };
+const VIDEO_SIZE = {
+  width: Math.round(env.WIDTH * env.SCALE / 2) * 2,
+  height: Math.round(env.HEIGHT * env.SCALE / 2) * 2,
+};
 
 const sleep = (page, ms) => page.waitForTimeout(ms);
 
@@ -157,7 +164,7 @@ async function caption(page, text) {
       el.style.cssText = [
         'position:fixed', 'left:50%', 'bottom:28px', 'transform:translateX(-50%)',
         'z-index:2147483647', 'background:rgba(20,20,22,0.92)', 'color:#fff',
-        'font:600 18px/1.4 -apple-system,Segoe UI,Roboto,sans-serif',
+        'font:600 20px/1.4 -apple-system,Segoe UI,Roboto,sans-serif',
         'padding:12px 22px', 'border-radius:10px', 'max-width:82vw', 'text-align:center',
         'box-shadow:0 6px 24px rgba(0,0,0,0.35)', 'border-left:5px solid ' + accent,
         'pointer-events:none',
@@ -188,11 +195,15 @@ async function run() {
     || (typeof process.getuid === 'function' && process.getuid() === 0)
     || !!process.env.CI;
   if (noSandbox) launchArgs.push('--no-sandbox', '--disable-dev-shm-usage');
+  // Chromium's screencast (what recordVideo encodes) ignores an emulated deviceScaleFactor and
+  // sends CSS-size frames, padded grey into a larger recordVideo.size. Only a real browser scale
+  // factor reaches it, and that requires viewport: null with the size set on the window instead.
+  launchArgs.push(`--force-device-scale-factor=${env.SCALE}`, `--window-size=${env.WIDTH},${env.HEIGHT}`);
+  console.error(`recording ${VIDEO_SIZE.width}x${VIDEO_SIZE.height} (viewport ${env.WIDTH}x${env.HEIGHT} @${env.SCALE}x)`);
   const browser = await chromium.launch({ headless: env.HEADLESS, slowMo: env.SLOWMO, args: launchArgs });
   const ctxOpts = {
-    viewport: VIEW,
-    recordVideo: { dir: env.VIDEO_DIR, size: VIEW },
-    deviceScaleFactor: 1,
+    viewport: null,
+    recordVideo: { dir: env.VIDEO_DIR, size: VIDEO_SIZE },
   };
   if (env.SERVICE_WORKERS === 'block') ctxOpts.serviceWorkers = 'block';
   if (env.STORAGE_STATE && fs.existsSync(env.STORAGE_STATE)) ctxOpts.storageState = env.STORAGE_STATE;
@@ -200,6 +211,10 @@ async function run() {
   const page = await context.newPage();
   const video = page.video();
   page.setDefaultTimeout(env.TIMEOUT);
+  const got = await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]);
+  if (got[0] !== env.WIDTH || got[1] !== env.HEIGHT || got[2] !== env.SCALE) {
+    console.error(`WARNING: page is ${got[0]}x${got[1]} @${got[2]}x, expected ${env.WIDTH}x${env.HEIGHT} @${env.SCALE}x; the video will be padded or cropped. Record headless (the default).`);
+  }
   page.on('load', () => ensureCursor(page).catch(() => {}));
   await page.mouse.move(env.WIDTH / 2, env.HEIGHT / 2);
   // Re-inject on every full load via page.evaluate, NOT addInitScript: that runs before the real
