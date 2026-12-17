@@ -68,7 +68,7 @@ flock-skills/
     └── productivity/
         ├── demo-video/              # SKILL.md + REFERENCE.md + TAURI.md + MUSIC.md + scripts/
         ├── desktop-handoff/         # SKILL.md
-        └── t3-handoff/              # SKILL.md
+        └── t3-handoff/              # SKILL.md + scripts/
 ```
 
 Skills are grouped into category buckets. Each published skill is listed above
