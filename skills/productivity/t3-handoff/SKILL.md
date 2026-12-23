@@ -21,7 +21,7 @@ Write a handoff summary of the current conversation so a fresh agent can continu
 
 ## Start the session
 
-Save the summary to a file in the OS temporary directory, then run `scripts/start-thread.sh` from this skill's directory:
+Save the summary to a file in the OS temporary directory, then run this skill's `scripts/start-thread.sh` by its absolute path, from the project folder:
 
 ```bash
 scripts/start-thread.sh "<title>" <summary file>                    # in the project folder
@@ -31,4 +31,4 @@ scripts/start-thread.sh "<title>" <summary file> <base> <new branch> # in a new 
 - `<title>`: a short imperative name, under 60 characters (e.g. "Fix login bug"). It becomes the thread title in the sidebar.
 - Pass `<base>` and `<new branch>` only when the user's arguments ask for a worktree.
 
-The script starts the thread in the current project and prints its link. Reply with that link, verbatim. If the script fails (for example, not running inside T3 Code), show its error and stop; do not start the session another way.
+The script starts the thread in the project of the current directory, on the current thread's provider and model, and prints its link. Reply with that link, verbatim. If the script fails (for example, not running inside T3 Code), show its error and stop; do not start the session another way.
