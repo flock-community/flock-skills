@@ -22,6 +22,17 @@ else
   set --
 fi
 
+# Continue on this thread's provider and model: without --model, thread start needs a
+# project default model and fails when the project has none.
+if [ -n "${T3CODE_THREAD_ID:-}" ]; then
+  current=$("$t3" thread show --json "$T3CODE_THREAD_ID")
+  provider=$(printf '%s' "$current" | sed -n 's/^{"thread":{.*"providerInstanceId":"\([^"]*\)".*/\1/p')
+  model=$(printf '%s' "$current" | sed -n 's/^{"thread":{[^}]*"model":"\([^"]*\)".*/\1/p')
+  if [ -n "$provider" ] && [ -n "$model" ]; then
+    set -- "$@" --provider "$provider" --model "$model"
+  fi
+fi
+
 started=$("$t3" thread start --title "$title" --json "$@" . - < "$summary")
 id=$(printf '%s' "$started" | sed -n 's/.*"threadId":"\([^"]*\)".*/\1/p')
 [ -n "$id" ] || { echo "thread start returned no thread id: $started" >&2; exit 70; }
