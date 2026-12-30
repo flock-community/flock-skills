@@ -31,7 +31,7 @@ scripts/start-thread.sh "<title>" <summary file> <base> <new branch> # in a new 
 - `<title>`: a short imperative name, under 60 characters (e.g. "Fix login bug"). It becomes the thread title in the sidebar.
 - Pass `<base>` and `<new branch>` only when the user's arguments ask for a worktree.
 
-The script starts the thread in the project of the current directory, on the current thread's provider and model, and prints its link. Reply with that link, verbatim.
+The script starts the thread in the current thread's project (the project of the current directory when `T3CODE_THREAD_ID` is not set), on the current thread's provider and model, and prints its link. Reply with that link, verbatim.
 
 ## When the script fails
 
