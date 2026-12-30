@@ -24,8 +24,13 @@ fi
 
 # Continue on this thread's provider and model: without --model, thread start needs a
 # project default model and fails when the project has none.
+# Continue in this thread's project: thread start refuses '.' in a git worktree that
+# several projects share.
+project=.
 if [ -n "${T3CODE_THREAD_ID:-}" ]; then
   current=$("$t3" thread show --json "$T3CODE_THREAD_ID")
+  project=$(printf '%s' "$current" | sed -n 's/^{"thread":{[^{}]*"projectId":"\([^"]*\)".*/\1/p')
+  [ -n "$project" ] || project=.
   provider=$(printf '%s' "$current" | sed -n 's/^{"thread":{.*"providerInstanceId":"\([^"]*\)".*/\1/p')
   model=$(printf '%s' "$current" | sed -n 's/^{"thread":{[^}]*"model":"\([^"]*\)".*/\1/p')
   if [ -n "$provider" ] && [ -n "$model" ]; then
@@ -33,7 +38,7 @@ if [ -n "${T3CODE_THREAD_ID:-}" ]; then
   fi
 fi
 
-started=$("$t3" thread start --title "$title" --json "$@" . - < "$summary")
+started=$("$t3" thread start --title "$title" --json "$@" "$project" - < "$summary")
 id=$(printf '%s' "$started" | sed -n 's/.*"threadId":"\([^"]*\)".*/\1/p')
 [ -n "$id" ] || { echo "thread start returned no thread id: $started" >&2; exit 70; }
 # thread start prints no link; thread show does.
