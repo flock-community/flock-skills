@@ -21,23 +21,12 @@ Write a handoff summary of the current conversation so a fresh agent can continu
 
 ## Start the session
 
-Save the summary to a file in the OS temporary directory, then run this skill's `scripts/start-thread.sh` by its absolute path, from the project folder:
+Start the thread with T3 Code's `t3_thread_launch` tool (`mcp__t3-code__t3_thread_launch`; load it with ToolSearch if only its name is listed), with the summary as its message.
 
-```bash
-scripts/start-thread.sh "<title>" <summary file>                    # in the project folder
-scripts/start-thread.sh "<title>" <summary file> <base> <new branch> # in a new worktree
-```
+- Title: a short imperative name, under 60 characters (e.g. "Fix login bug").
+- Project: the current thread's, unless the user's arguments point to work in another project.
+- Worktree: only when the user's arguments ask for one.
 
-- `<title>`: a short imperative name, under 60 characters (e.g. "Fix login bug"). It becomes the thread title in the sidebar.
-- Pass `<base>` and `<new branch>` only when the user's arguments ask for a worktree.
+Reply with the new thread's link, verbatim.
 
-The script starts the thread in the current thread's project (the project of the current directory when `T3CODE_THREAD_ID` is not set), on the current thread's provider and model, and prints its link. Reply with that link, verbatim.
-
-## When the script fails
-
-T3 Code changes often, so its CLI can outgrow this script. Its errors usually name the fix: a missing option, a renamed flag, an id to look up.
-
-- If the session is not running in T3 Code (the script finds no `t3` CLI), show the error and stop.
-- Otherwise, read the error and `t3 thread start --help`, then repeat the script's steps by hand with the fix applied: `t3 thread start` with the same title, summary file and project, then `t3 thread show --json <thread id>` for the link. Keep to the `t3` CLI.
-
-Once the thread starts, reply with its link, then report the fix to the user as a proposed change to this skill's script and this file, upstream at https://github.com/flock-community/flock-skills, so the next handoff works without it.
+If the tool is not available, tell the user this skill needs a session running in T3 Code, and stop.
